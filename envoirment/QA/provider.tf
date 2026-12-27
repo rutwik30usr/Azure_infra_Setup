@@ -6,7 +6,12 @@ terraform {
     }
   }
 
-  # backend "azurerm" {}
+  backend "azurerm" {
+    resource_group_name  = "payal_rg"
+    storage_account_name = "storageaccountq1"
+    container_name       = "nextops-remote-state-file"
+    key                  = "qa-infra.tfstate"
+  }
 }
 
 provider "azurerm" {

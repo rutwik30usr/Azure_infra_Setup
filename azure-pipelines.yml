@@ -1,18 +1,39 @@
-trigger:
-  branches:
-    include:
-      - main
+parameters:
+  - name: environment
+    displayName: Target environment
+    type: string
+    default: Dev
+    values:
+      - Dev
+      - QA
+      - Prod
 
-pool:
-  vmImage: ubuntu-latest
+  - name: terraformAction
+    displayName: Terraform action
+    type: string
+    default: plan
+    values:
+      - plan
+      - apply
+      - destroy
 
-stages:
-  - stage: initvalidation
-    displayName: INITvalidation
-    jobs: 
-      - job: initvalidation
-        steps:
+  - name: terraformVersion
+    displayName: Terraform version
+    type: string
+    default: 1.9.8
 
-        
+  - name: runValidate
+    displayName: Run fmt and validate
+    type: boolean
+    default: true
 
-        
+trigger: none
+pr: none
+
+extends:
+  template: pipline/qa.yml
+  parameters:
+    environment: ${{ parameters.environment }}
+    terraformAction: ${{ parameters.terraformAction }}
+    terraformVersion: ${{ parameters.terraformVersion }}
+    runValidate: ${{ parameters.runValidate }}

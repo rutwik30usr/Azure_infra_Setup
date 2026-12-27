@@ -1,6 +1,6 @@
 resource_group = {
   rg1 = {
-    name       = "aks01"
+    name       = "dev-rg"
     location   = "centralindia"
     managed_by = "vm_data_module"
   }
@@ -9,80 +9,56 @@ resource_group = {
 
 virtual_network = {
   vnet01 = {
-    name                = "vnet01"
+    name                = "dev-vnet"
     location            = "centralindia"
-    resource_group_name = "aks01"
+    resource_group_name = "dev-rg"
     address_space       = ["10.11.0.0/16"]
-  }
-  vent02 = {
-    name                = "vnet02"
-    location            = "eastus"
-    resource_group_name = "aks02"
-    address_space       = ["10.12.0.0/16"]
   }
 }
 
 subnet = {
   snet01 = {
-    name                 = "frontend_snet"
-    virtual_network_name = "vnet01"
-    resource_group_name  = "aks01"
+    name                 = "dev-frontend-snet"
+    virtual_network_name = "dev-vnet"
+    resource_group_name  = "dev-rg"
     address_prefixes     = ["10.11.0.0/24"]
   }
-  snet02 = {
-    name                 = "backend_snet"
-    virtual_network_name = "vnet02"
-    resource_group_name  = "aks02"
-    address_prefixes     = ["10.12.0.0/24"]
-  }
+  
 }
 
 pip = {
   pip01 = {
-    name                = "pip01"
-    resource_group_name = "aks01"
+    name                = "dev-pip"
+    resource_group_name = "dev-rg"
     location            = "centralindia"
     allocation_method   = "Static"
   }
-  pip02 = {
-    name                = "pip02"
-    resource_group_name = "aks02"
-    location            = "eastus"
-    allocation_method   = "Static"
-  }
+
 }
 
 nic = {
   nic01 = {
-    nic_name             = "vm-01"
+    nic_name             = "dev-nic"
     location             = "centralindia"
-    resource_group_name  = "aks01"
-    virtual_network_name = "vnet01"
-    subnet_name          = "frontend_snet"
-    pip_name             = "pip01"
-    ip_name              = "vikas01"
+    resource_group_name  = "dev-rg"
+    virtual_network_name = "dev-vnet"
+    subnet_name          = "dev-frontend-snet"
+    pip_name             = "dev-pip"
+    ip_name              = "dev-ip"
   }
-  nic02 = {
-    nic_name             = "vm-02"
-    location             = "eastus"
-    resource_group_name  = "aks02"
-    virtual_network_name = "vnet02"
-    subnet_name          = "backend_snet"
-    pip_name             = "pip02"
-    ip_name              = "vikas02"
-  }
+ 
 }
 
 virtual_machin = {
   vm01 = {
-    name                            = "strimflix-vm01"
-    resource_group_name             = "aks01"
+    name                            = "dev-vm01"
+    resource_group_name             = "dev-rg"
     location                        = "centralindia"
     size                            = "Standard_D4_v5"
     admin_username                  = "adminuser"
     admin_password                  = "devops@123"
     disable_password_authentication = "false"
-    nic_name                        = "vm-01"
+    nic_name                        = "dev-nic"
     # caching                         = "ReadWrite"
     # storage_account_type            = "Standard_LRS"
     # publisher                       = "Canonical"
