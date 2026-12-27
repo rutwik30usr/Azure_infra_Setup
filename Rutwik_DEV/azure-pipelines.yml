@@ -1,0 +1,183 @@
+name: terraform-$(Date:yyyyMMdd)$(Rev:.r)
+
+parameters:
+  - name: environment
+    displayName: Target environment
+    type: string
+    default: Dev
+    values:
+      - Dev
+      - QA
+      - Prod
+
+  - name: terraformAction
+    displayName: Terraform action
+    type: string
+    default: plan
+    values:
+      - plan
+      - apply
+      - destroy
+
+  - name: terraformVersion
+    displayName: Terraform version
+    type: string
+    default: 1.9.8
+
+  - name: runValidate
+    displayName: Run fmt and validate
+    type: boolean
+    default: true
+
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - name: tfDir
+    value: $(Build.SourcesDirectory)/envoirment/${{ parameters.environment }}
+  - name: azureServiceConnection
+    value: sc-azure-${{ lower(parameters.environment) }}
+
+stages:
+  - ${{ if eq(parameters.runValidate, true) }}:
+    - stage: Validate
+      displayName: Validate (${{ parameters.environment }})
+      jobs:
+        - job: validate
+          steps:
+            - task: TerraformInstaller@1
+              displayName: Install Terraform
+              inputs:
+                terraformVersion: ${{ parameters.terraformVersion }}
+
+            - script: |
+                terraform fmt -check -recursive
+                terraform init -backend=false -input=false
+                terraform validate
+              displayName: fmt, init, validate
+              workingDirectory: $(tfDir)
+
+  - stage: Plan
+    displayName: Plan (${{ parameters.environment }})
+    dependsOn:
+      - ${{ if eq(parameters.runValidate, true) }}:
+        - Validate
+    condition: succeeded()
+    jobs:
+      - job: plan
+        steps:
+          - task: TerraformInstaller@1
+            displayName: Install Terraform
+            inputs:
+              terraformVersion: ${{ parameters.terraformVersion }}
+
+          - task: AzureCLI@2
+            displayName: Terraform init and plan
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              addSpnToEnvironment: true
+              useGlobalConfig: false
+              workingDirectory: $(tfDir)
+              inlineScript: |
+                export ARM_CLIENT_ID=$servicePrincipalId
+                export ARM_CLIENT_SECRET=$servicePrincipalKey
+                export ARM_TENANT_ID=$tenantId
+                export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+                terraform init -input=false
+
+                terraform plan -input=false \
+                  -var-file="terraform.tfvars" \
+                  -out=tfplan
+
+          - publish: $(tfDir)/tfplan
+            artifact: tfplan-${{ parameters.environment }}
+            displayName: Publish plan file
+
+  - ${{ if eq(parameters.terraformAction, 'apply') }}:
+    - stage: Apply
+      displayName: Apply (${{ parameters.environment }})
+      dependsOn: Plan
+      condition: succeeded()
+      jobs:
+        - deployment: apply
+          displayName: Apply to ${{ parameters.environment }}
+          environment: infra-${{ parameters.environment }}
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+
+                  - download: current
+                    artifact: tfplan-${{ parameters.environment }}
+
+                  - task: TerraformInstaller@1
+                    displayName: Install Terraform
+                    inputs:
+                      terraformVersion: ${{ parameters.terraformVersion }}
+
+                  - task: AzureCLI@2
+                    displayName: Terraform init and apply
+                    inputs:
+                      azureSubscription: $(azureServiceConnection)
+                      scriptType: bash
+                      scriptLocation: inlineScript
+                      addSpnToEnvironment: true
+                      useGlobalConfig: false
+                      workingDirectory: $(tfDir)
+                      inlineScript: |
+                        export ARM_CLIENT_ID=$servicePrincipalId
+                        export ARM_CLIENT_SECRET=$servicePrincipalKey
+                        export ARM_TENANT_ID=$tenantId
+                        export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+                        terraform init -input=false
+
+                        cp $(Pipeline.Workspace)/tfplan-${{ parameters.environment }}/tfplan ./tfplan
+                        terraform apply -input=false tfplan
+
+  - ${{ if eq(parameters.terraformAction, 'destroy') }}:
+    - stage: Destroy
+      displayName: Destroy (${{ parameters.environment }})
+      dependsOn: Plan
+      condition: succeeded()
+      jobs:
+        - deployment: destroy
+          displayName: Destroy ${{ parameters.environment }}
+          environment: infra-${{ parameters.environment }}
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - checkout: self
+
+                  - task: TerraformInstaller@1
+                    displayName: Install Terraform
+                    inputs:
+                      terraformVersion: ${{ parameters.terraformVersion }}
+
+                  - task: AzureCLI@2
+                    displayName: Terraform init and destroy
+                    inputs:
+                      azureSubscription: $(azureServiceConnection)
+                      scriptType: bash
+                      scriptLocation: inlineScript
+                      addSpnToEnvironment: true
+                      useGlobalConfig: false
+                      workingDirectory: $(tfDir)
+                      inlineScript: |
+                        export ARM_CLIENT_ID=$servicePrincipalId
+                        export ARM_CLIENT_SECRET=$servicePrincipalKey
+                        export ARM_TENANT_ID=$tenantId
+                        export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+                        terraform init -input=false
+
+                        terraform destroy -input=false -auto-approve \
+                          -var-file="terraform.tfvars"
